@@ -12,6 +12,7 @@ use serde_json::Value;
 use anyhow::anyhow;
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     future::Future,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
@@ -122,7 +123,7 @@ impl Client {
         // Resolve path to the binary
         let cmd = helix_stdx::env::which(cmd)?;
 
-        let process = Command::new(cmd)
+        let process = Self::adapter_command(cmd)
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -173,7 +174,7 @@ impl Client {
     ) -> Result<(Self, UnboundedReceiver<(DebugAdapterId, Payload)>)> {
         let port = Self::get_port().await.unwrap();
 
-        let process = Command::new(cmd)
+        let process = Self::adapter_command(cmd)
             .args(args)
             .args(port_format.replace("{}", &port.to_string()).split(' '))
             // silence messages
@@ -580,5 +581,18 @@ impl Client {
         self.stack_frames
             .get(&self.thread_id?)?
             .get(self.active_frame?)
+    }
+
+    fn adapter_command<S: AsRef<OsStr>>(command: S) -> Command {
+        #[allow(unused_mut)]
+        let mut command = Command::new(command);
+
+        unsafe {
+            command.pre_exec(|| match libc::setsid() {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+        command
     }
 }
