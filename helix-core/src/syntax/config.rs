@@ -5,11 +5,7 @@ use serde::{ser::SerializeSeq as _, Deserialize, Serialize};
 use serde_json::Value;
 
 use std::{
-    collections::{HashMap, HashSet},
-    fmt::{self, Display},
-    num::NonZeroU8,
-    path::PathBuf,
-    str::FromStr,
+    collections::{HashMap, HashSet}, fmt::{self, Display}, num::NonZeroU8, path::PathBuf, str::FromStr
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -539,6 +535,12 @@ pub enum AutoPairConfig {
 
     /// The mappings of pairs.
     Pairs(HashMap<char, char>),
+
+    /// The mappings of pairs.
+    PairsWithWhitespace {
+        pairs: HashMap<char, char>,
+        pairs_with_whitespace: HashMap<char, char>,
+    },
 }
 
 impl Default for AutoPairConfig {
@@ -552,7 +554,11 @@ impl From<&AutoPairConfig> for Option<AutoPairs> {
         match auto_pair_config {
             AutoPairConfig::Enable(false) => None,
             AutoPairConfig::Enable(true) => Some(AutoPairs::default()),
-            AutoPairConfig::Pairs(pairs) => Some(AutoPairs::new(pairs.iter())),
+            AutoPairConfig::Pairs(pairs) => Some(AutoPairs::new(pairs, &HashMap::new())),
+            AutoPairConfig::PairsWithWhitespace {
+                pairs,
+                pairs_with_whitespace,
+            } => Some(AutoPairs::new(pairs.iter(), pairs_with_whitespace.iter())),
         }
     }
 }

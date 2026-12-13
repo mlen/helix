@@ -6,18 +6,24 @@ use std::collections::HashMap;
 
 // Heavily based on https://github.com/codemirror/closebrackets/
 pub const DEFAULT_PAIRS: &[(char, char)] = &[
-    ('(', ')'),
-    ('{', '}'),
-    ('[', ']'),
     ('\'', '\''),
     ('"', '"'),
     ('`', '`'),
 ];
 
+pub const DEFAULT_PAIRS_WITH_WHITESPACE: &[(char, char)] = &[
+    ('(', ')'),
+    ('{', '}'),
+    ('[', ']'),
+];
+
 /// The type that represents the collection of auto pairs,
 /// keyed by both opener and closer.
 #[derive(Debug, Clone)]
-pub struct AutoPairs(HashMap<char, Pair>);
+pub struct AutoPairs {
+  pairs: HashMap<char, Pair>,
+  pairs_with_whitespace: HashMap<char, Pair>
+}
 
 /// Represents the config for a particular pairing.
 #[derive(Debug, Clone, Copy)]
@@ -73,7 +79,15 @@ impl From<(&char, &char)> for Pair {
 
 impl AutoPairs {
     /// Make a new AutoPairs set with the given pairs and default conditions.
-    pub fn new<'a, V, A>(pairs: V) -> Self
+    pub fn new<'a, V, A>(pairs: V, pairs_with_whitespace: V) -> Self
+    where
+        V: IntoIterator<Item = A> + 'a,
+        A: Into<Pair>,
+    {
+        Self{pairs: Self::build_pairs(pairs), pairs_with_whitespace: Self::build_pairs(pairs_with_whitespace)}
+    }
+
+    fn build_pairs<'a, V, A>(pairs: V) -> HashMap<char, Pair>
     where
         V: IntoIterator<Item = A> + 'a,
         A: Into<Pair>,
@@ -88,19 +102,23 @@ impl AutoPairs {
             if auto_pair.open != auto_pair.close {
                 auto_pairs.insert(auto_pair.close, auto_pair);
             }
-        }
 
-        Self(auto_pairs)
+        }
+       auto_pairs
     }
 
     pub fn get(&self, ch: char) -> Option<&Pair> {
-        self.0.get(&ch)
+        self.pairs.get(&ch)
+    }
+
+    pub fn get_with_whitespace(&self, ch: char) -> Option<&Pair> {
+        self.pairs_with_whitespace.get(&ch)
     }
 }
 
 impl Default for AutoPairs {
     fn default() -> Self {
-        AutoPairs::new(DEFAULT_PAIRS.iter())
+        AutoPairs::new(DEFAULT_PAIRS.iter(), DEFAULT_PAIRS_WITH_WHITESPACE.iter())
     }
 }
 
@@ -118,7 +136,7 @@ pub fn hook_insert(
 ) -> Option<(Change, Range)> {
     log::trace!("autopairs hook range: {:#?}", range);
 
-    if let Some(pair) = pairs.get(ch) {
+    if let Some(pair) = pairs.get(ch).or(pairs.get_with_whitespace(ch)) {
         if pair.same() {
             return handle_insert_same(doc, range, pair);
         } else if pair.open == ch {
@@ -150,14 +168,14 @@ pub fn hook_delete(doc: &Rope, range: &Range, pairs: &AutoPairs) -> Option<(Dele
         let second_next = doc.get_char(graphemes::next_grapheme_boundary(text, cursor))?;
         log::debug!("second_prev: {}, second_next: {}", second_prev, second_next);
 
-        if let Some(pair) = pairs.get(second_prev) {
+        if let Some(pair) = pairs.get(second_prev).or(pairs.get_with_whitespace(second_prev)) {
             if pair.open == second_prev && pair.close == second_next {
                 return handle_delete(doc, range);
             }
         }
     }
 
-    let pair = pairs.get(cur)?;
+    let pair = pairs.get(cur).or(pairs.get_with_whitespace(cur))?;
 
     if pair.open != prev || pair.close != cur {
         return None;
@@ -212,7 +230,7 @@ fn handle_insert_whitespace(
     let cursor = range.cursor(text);
     let cur = doc.get_char(cursor)?;
     let prev = prev_char(doc, cursor)?;
-    let pair = pairs.get(cur)?;
+    let pair = pairs.get_with_whitespace(cur)?;
 
     if pair.open != prev || pair.close != cur {
         return None;
